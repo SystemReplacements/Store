@@ -1,0 +1,27 @@
+# Draft build recipe for F-Droid (copy to fdroiddata as metadata/org.sysreplace.store.yml when submitting).
+Categories:
+  - System
+License: GPL-3.0-only
+AuthorName: systemreplacements
+WebSite: https://github.com/systemreplacements/Store
+SourceCode: https://github.com/systemreplacements/Store
+IssueTracker: https://github.com/systemreplacements/Store/issues
+Changelog: https://github.com/systemreplacements/Store/tree/main/fastlane/metadata/android/en-US/changelogs
+
+AutoName: Store
+
+RepoType: git
+Repo: https://github.com/systemreplacements/Store.git
+
+Builds:
+  - versionName: 1.0.0
+    versionCode: 1
+    commit: v1.0.0
+    subdir: app
+    gradle:
+      - fdroid
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 1.0.0
+CurrentVersionCode: 1

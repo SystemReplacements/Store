@@ -1,0 +1,10 @@
+<p>An app store for F-Droid repositories, laid out like the F-Droid app.</p>
+<ul>
+<li>Comes with five repositories: F-Droid, System Replacements, IzzyOnDroid, microG and Guardian Project. Add any other F-Droid repository by its address and fingerprint, or from a repository link or QR code</li>
+<li>Latest, Categories and Updates tabs, search, and app pages with screenshots, description, links, permissions, anti-features and every version</li>
+<li>Install, update and uninstall apps; "Update all"; apps it installed update without asking again on Android 12 and later</li>
+<li>Every app list is checked against its repository's key, and every download against the repository's checksum</li>
+<li>No background activity and no notifications: it checks for updates when you open it (once a day, every time, or only when you pull down)</li>
+</ul>
+<p>Part of <a href="https://github.com/systemreplacements/SystemReplacements">System Replacements</a>: simple, open source replacements for the system apps on Xiaomi phones (made on a Redmi Note 13 4G), useful on any Android 8+ phone.</p>
+<p>No ads, no tracking, no account. It only connects to the repositories you have turned on.</p>

@@ -1,0 +1,3 @@
+1.0.0 · 31 Dec 2026
+• First release: Latest, Categories, Updates and search, with F-Droid, System Replacements, IzzyOnDroid, microG and Guardian Project
+• Install, update and uninstall apps; every app list and download is checked
