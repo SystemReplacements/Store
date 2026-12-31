@@ -11,8 +11,8 @@ android {
         applicationId = "org.sysreplace.store"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
         // Only our languages: drops the 80+ translations that the libraries bring along.
         resourceConfigurations += listOf("en", "pl")
     }

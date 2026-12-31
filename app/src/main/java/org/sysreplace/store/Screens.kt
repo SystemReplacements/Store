@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -351,13 +350,7 @@ fun AppScreen(pkg: String, repo: Long?) {
     val d = data
     val app = d?.app
     Scaffold(topBar = {
-        BackBar("") {
-            if (app != null) IconButton(onClick = {
-                val link = if (app.address == DEFAULT_REPOS[0].address) "https://f-droid.org/packages/${app.pkg}/" else app.web.ifEmpty { app.source }
-                runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(Intent.EXTRA_TEXT, "${app.name}: ${app.summary}\n$link".trim()), null)) }
-            }) { Icon(Icons.Outlined.Share, "Share") }
-        }
+        BackBar("")
     }) { pad ->
         when {
             d == null -> {}
