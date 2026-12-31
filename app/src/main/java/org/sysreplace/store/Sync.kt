@@ -77,11 +77,22 @@ object Sync {
         if (never || due) start(ctx)
     }
 
+    /** Asked for while a refresh was running (a repository just added, say): done right after it. */
+    private var pending: ((Repo) -> Boolean)? = null
+
     fun start(ctx: Context, only: Long? = null) {
-        if (running) return
-        running = true
+        val which: (Repo) -> Boolean = { only == null || it.id == only }
+        // The same lock as [now], so two refreshes never run at once; a request meanwhile isn't lost.
+        synchronized(this) {
+            if (running) {
+                val before = pending
+                pending = if (before == null) which else { r -> before(r) || which(r) }
+                return
+            }
+            running = true
+        }
         val app = ctx.applicationContext
-        scope.launch { run(app) { only == null || it.id == only } }
+        scope.launch { run(app, which) }
     }
 
     /** Refreshes these repositories on this thread (the hourly check); false if a refresh was already running. */
@@ -105,8 +116,9 @@ object Sync {
             db.refreshShown()
         } finally {
             status.clear()
-            running = false
+            val next = synchronized(this) { pending.also { pending = null; if (it == null) running = false } }
             version++
+            if (next != null) scope.launch { run(app, next) }
         }
     }
 
@@ -276,6 +288,7 @@ object Sync {
 
     private fun readVersion(j: JsonReader, r: Repo, pkg: String, st: android.database.sqlite.SQLiteStatement) {
         var vc = 0L; var vn = ""; var apk = ""; var hash = ""; var size = 0L; var min = 1; var max = 0; var target = 0; var added = 0L; var signer = ""
+        var hashType = ""
         var abis = emptyList<String>()
         val perms = ArrayList<String>()
         j.beginObject()
@@ -284,6 +297,7 @@ object Sync {
             "versionName" -> vn = j.str() ?: ""
             "apkName" -> apk = j.str() ?: ""
             "hash" -> hash = j.str() ?: ""
+            "hashType" -> hashType = j.str() ?: ""
             "size" -> size = j.long()
             "minSdkVersion" -> min = j.long().toInt()
             "maxSdkVersion" -> max = j.long().toInt()
@@ -307,6 +321,8 @@ object Sync {
         }
         j.endObject()
         if (apk.isEmpty()) return
+        // Only SHA-256 is checked when installing: any other kind counts as no checksum (and is refused then).
+        if (hashType.isNotEmpty() && !hashType.equals("sha256", true)) hash = ""
         st.clearBindings()
         st.bindLong(1, r.id); st.bindString(2, pkg); st.bindLong(3, vc); st.bindString(4, vn); st.bindString(5, apk); st.bindString(6, hash)
         st.bindLong(7, size); st.bindLong(8, min.toLong()); st.bindLong(9, max.toLong()); st.bindLong(10, target.toLong())

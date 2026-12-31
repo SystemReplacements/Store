@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.sysreplace.common.ActionSetting
 import org.sysreplace.common.PrefChoice
@@ -51,9 +52,16 @@ class StoreApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         SRSettings.init(this)
-        Installer.cleanUp(this)
         UpdateJob.schedule(this)
-        Thread { Images.trim(this) }.start()
+        // The hourly check starts this process too: trimming the image cache once a day is plenty.
+        Thread {
+            val sp = getSharedPreferences("store_cache", MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            if (now - sp.getLong("trimmed", 0) !in 0 until 24 * 3600_000L) {
+                Images.trim(this)
+                sp.edit().putLong("trimmed", now).apply()
+            }
+        }.start()
     }
 }
 
@@ -91,6 +99,8 @@ class MainActivity : SRActivity() {
             addDataScheme("package")
         })
         if (savedInstanceState == null) {
+            // Leftovers of a download or install from before; never one still running (its install screen may be open).
+            if (Installer.tasks.isEmpty()) Installer.cleanUp(this)
             take(intent)
             Sync.auto(this)
         }
@@ -207,6 +217,7 @@ private fun SearchButton() {
 private fun StoreSettings() {
     val ctx = LocalContext.current
     val repos by produceState(emptyList<Repo>(), Sync.version) { value = withContext(Dispatchers.IO) { Db.get(ctx).repos() } }
+    val scope = rememberCoroutineScope()
     var showRepo by remember { mutableStateOf<Repo?>(null) }
     var adding by remember { mutableStateOf(false) }
     SettingsSection("Repositories", "${repos.count { it.enabled }} of ${repos.size} turned on") {
@@ -227,8 +238,11 @@ private fun StoreSettings() {
                         color = if (st == null && r.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(r.enabled, { on ->
-                    Db.get(ctx).setEnabled(r.id, on); Sync.bump()
-                    if (on && r.lastSync == 0L) Sync.start(ctx, r.id)
+                    // Off the main thread: turning one on or off re-sorts which repository shows each app.
+                    scope.launch(Dispatchers.IO) {
+                        Db.get(ctx).setEnabled(r.id, on); Sync.bump()
+                        if (on && r.lastSync == 0L) Sync.start(ctx, r.id)
+                    }
                 })
             }
         }
@@ -257,6 +271,7 @@ private fun StoreSettings() {
 @Composable
 private fun RepoDialog(r: Repo, close: () -> Unit) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     var deleting by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest = close, title = { Text(r.name) }, text = {
         SelectionContainer {
@@ -282,7 +297,13 @@ private fun RepoDialog(r: Repo, close: () -> Unit) {
     })
     if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("Delete ${r.name}?") },
         text = { Text("Its apps disappear from Store. Apps you installed from it stay installed, but you won't get their updates.") },
-        confirmButton = { TextButton(onClick = { Db.get(ctx).deleteRepo(r.id); Sync.bump(); deleting = false; close() }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+        confirmButton = { TextButton(onClick = {
+            scope.launch {
+                // Off the main thread: a big repository is thousands of rows. Bumped there too, so closing early can't skip it.
+                withContext(Dispatchers.IO) { Db.get(ctx).deleteRepo(r.id); Sync.bump() }
+                deleting = false; close()
+            }
+        }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } })
 }
 
@@ -292,6 +313,8 @@ fun AddRepoDialog(address0: String, fingerprint0: String, close: () -> Unit) {
     var address by remember { mutableStateOf(address0) }
     var fingerprint by remember { mutableStateOf(fingerprint0) }
     var problem by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     AlertDialog(onDismissRequest = close, title = { Text("Add repository") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(address, { address = it; problem = null }, label = { Text("Address") }, singleLine = true,
@@ -309,13 +332,20 @@ fun AddRepoDialog(address0: String, fingerprint0: String, close: () -> Unit) {
             problem = when {
                 !a.startsWith("https://") && !a.startsWith("http://") -> "The address should start with https://"
                 fp.isNotEmpty() && !fp.matches(Regex("[0-9A-F]{64}")) -> "A fingerprint is 64 characters, 0-9 and A-F"
-                db.repos().any { it.address.equals(a, true) } -> "This repository is already in the list"
                 else -> null
             }
             if (problem == null) {
-                val id = db.addRepo(a, fp)
-                Sync.bump(); Sync.start(ctx, id); close()
+                busy = true
+                // The database off the main thread; the refresh is started there too, so closing early can't skip it.
+                scope.launch {
+                    val added = withContext(Dispatchers.IO) {
+                        if (db.repos().any { it.address.equals(a, true) }) false
+                        else { val id = db.addRepo(a, fp); Sync.bump(); Sync.start(ctx, id); true }
+                    }
+                    busy = false
+                    if (added) close() else problem = "This repository is already in the list"
+                }
             }
-        }) { Text("Add") }
+        }, enabled = !busy) { Text("Add") }
     }, dismissButton = { TextButton(onClick = close) { Text("Cancel") } })
 }

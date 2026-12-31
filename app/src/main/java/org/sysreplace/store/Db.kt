@@ -39,6 +39,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "store.db", n
         const val SEP = "\u001f"
     }
 
+    // Readers (the screens) don't wait for a refresh's long write transaction, and writes are cheaper.
+    init { setWriteAheadLoggingEnabled(true) }
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE repos(id INTEGER PRIMARY KEY, name TEXT, address TEXT UNIQUE, fingerprint TEXT, enabled INTEGER,
             prio INTEGER, description TEXT DEFAULT '', last_sync INTEGER DEFAULT 0, timestamp INTEGER DEFAULT 0, etag TEXT, error TEXT)""")

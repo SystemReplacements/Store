@@ -1,0 +1,7 @@
+1.0.4 · 31 Dec 2026
+• Apps without a proper checksum in their repository are no longer installed, so a damaged or swapped download can't get through
+• Turning repositories on or off, adding and deleting them no longer freezes the screen
+• Adding a repository while another update is running now updates the new one too, right after
+• An install waiting for your confirmation is no longer cancelled by the hourly update check
+• Clears old app pictures at most once a day instead of every time Store starts
+• Changing the app language no longer leaves a blank settings page

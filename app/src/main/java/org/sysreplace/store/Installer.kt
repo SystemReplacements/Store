@@ -100,6 +100,8 @@ object Installer {
     private val downloads = Semaphore(2)
     private val jobs = HashMap<String, Job>()
     private val main = Handler(Looper.getMainLooper())
+    /** A SHA-256 checksum as repositories write it. */
+    private val HASH = Regex("[0-9a-fA-F]{64}")
 
     val tasks = mutableStateMapOf<String, Task>()
     /** Android's "Do you want to install…?" screen, waiting for Store to be in front to show it. */
@@ -137,6 +139,8 @@ object Installer {
     }
 
     private fun download(pkg: String, v: Version, dir: File): File {
+        // No (or an unknown kind of) checksum: the file couldn't be verified, so it isn't even downloaded.
+        if (!HASH.matches(v.hash)) throw SecurityException("the repository gives no SHA-256 checksum for this file, so it can't be checked")
         val file = File(dir, "${pkg}_${v.vc}.apk")
         val conn = (URL("${v.address}/${v.apk}").openConnection() as HttpURLConnection).apply {
             connectTimeout = 20_000; readTimeout = 30_000; setRequestProperty("User-Agent", "Store")
@@ -158,7 +162,7 @@ object Installer {
                     }
                 }
             }
-            if (v.hash.isNotEmpty() && !Sync.hex(md.digest()).equals(v.hash, true)) {
+            if (!Sync.hex(md.digest()).equals(v.hash, true)) {
                 file.delete()
                 throw SecurityException("the downloaded file doesn't match the repository (wrong checksum)")
             }
