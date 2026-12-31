@@ -141,10 +141,11 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "store.db", n
 
     private fun hideAnti() = if (Prefs.hideAnti()) "AND (a.anti IS NULL OR a.anti = '')" else ""
 
-    fun latest(limit: Int = 300) = apps("a.icon IS NOT NULL AND a.summary <> ''", emptyArray(), "a.updated DESC", limit)
-
     fun category(name: String, limit: Int = 2000) = apps("(a.categories = ? OR a.categories LIKE ? OR a.categories LIKE ? OR a.categories LIKE ?)",
         arrayOf(name, "$name$SEP%", "%$SEP$name", "%$SEP$name$SEP%"), "a.updated DESC", limit)
+
+    /** Every app by [name] (same author name, any letter case), newest first. */
+    fun byAuthor(name: String, limit: Int = 2000) = apps("a.author = ? COLLATE NOCASE", arrayOf(name.trim()), "a.updated DESC", limit)
 
     /** Every category with its app count, most apps first. */
     fun categories(): List<Pair<String, Int>> {

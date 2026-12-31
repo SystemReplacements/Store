@@ -7,6 +7,8 @@ import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -98,100 +100,71 @@ private fun BackBar(title: String, actions: @Composable RowScope.() -> Unit = {}
         navigationIcon = { IconButton(onClick = { Nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }, actions = actions)
 }
 
-// ------------------------------------------------------------------------------------------- Latest
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun LatestTab() {
-    val ctx = LocalContext.current
-    val apps by produceState<List<App>?>(null, Sync.version, Prefs.hideAnti()) { value = withContext(Dispatchers.IO) { Db.get(ctx).latest() } }
-    PullToRefreshBox(isRefreshing = false, onRefresh = { Sync.start(ctx) }, modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            SyncBanner()
-            val list = apps
-            when {
-                list == null -> {}
-                list.isEmpty() -> Empty(if (Sync.running) "Downloading the app lists. The first time takes a minute or two."
-                    else "No apps yet. Pull down to download the app lists from your repositories.")
-                else -> LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(list.size, key = { list[it].pkg }, span = { GridItemSpan(if (it == 0 || it % 9 == 0) maxLineSpan else 1) }) { i ->
-                        if (i == 0 || i % 9 == 0) WideCard(list[i]) else SmallCard(list[i])
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WideCard(a: App) {
-    val px = with(LocalDensity.current) { 400.dp.roundToPx() }
-    ElevatedCard(onClick = { Nav.go(Screen.AppPage(a.pkg)) }, Modifier.fillMaxWidth()) {
-        val picture = a.url(a.feature) ?: a.url(a.screenshots.firstOrNull())
-        if (picture != null) NetImage(picture, px, Modifier.fillMaxWidth().aspectRatio(2f), shape = androidx.compose.ui.graphics.RectangleShape)
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(a.url(a.icon), 48.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(a.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(a.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(freshness(a), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-            }
-        }
-    }
-}
-
-@Composable
-private fun SmallCard(a: App) {
-    ElevatedCard(onClick = { Nav.go(Screen.AppPage(a.pkg)) }, Modifier.fillMaxWidth().height(168.dp)) {
-        Column(Modifier.padding(12.dp)) {
-            AppIcon(a.url(a.icon), 44.dp)
-            Spacer(Modifier.height(8.dp))
-            Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(a.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text(freshness(a), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
-        }
-    }
-}
-
 // ------------------------------------------------------------------------------------------- Categories
 
+/**
+ * F-Droid's categories, sorted into groups. A category no group names (from another repository) goes under Other.
+ * Old F-Droid categories (Internet, Multimedia, Reading, …) sit in the group they now belong to.
+ */
+private val GROUPS = listOf(
+    "Internet & chat" to listOf("Browser", "Email", "Messaging", "Voice & Video Chat", "Social Network", "Forum", "News", "Podcast", "Bookmark",
+        "Internet", "Connectivity", "VPN & Proxy", "Cloud Storage & File Sync", "File Transfer", "Phone & SMS"),
+    "Media" to listOf("Local Media Player", "Online Media Player", "Gallery", "Multimedia", "Graphics", "Draw", "Music Practice Tool"),
+    "Productivity" to listOf("Note", "Task", "Calendar & Agenda", "Writing", "Text Editor", "Ebook Reader", "Reading", "Dictionary",
+        "Translation & Dictionary", "Calculator", "Unit Convertor", "Time", "Habit Tracker", "Recipe Manager", "Office"),
+    "Money" to listOf("Money", "Finance Manager", "Wallet", "Pass Wallet"),
+    "Places & travel" to listOf("Navigation", "Public Transport", "Location Tracker & Sharer", "Weather"),
+    "Health & sport" to listOf("Sports & Health", "Workout"),
+    "Personalise" to listOf("Launcher", "Keyboard & IME", "Theming", "Wallpaper", "Icon Pack"),
+    "System & security" to listOf("System", "App Store & Updater", "Security", "Password & 2FA", "File Encryption & Vault", "Development"),
+    "Learning & games" to listOf("Science & Education", "Games"),
+)
+
+/** The Store tab: a search bar, then the category groups; a category opens its own page of apps. */
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun CategoriesTab() {
     val ctx = LocalContext.current
-    val cats by produceState<List<Triple<String, Int, List<App>>>?>(null, Sync.version, Prefs.hideAnti()) {
-        value = withContext(Dispatchers.IO) { Db.get(ctx).let { db -> db.categories().map { (n, c) -> Triple(n, c, db.category(n, 12)) } } }
+    val cats by produceState<List<Pair<String, Int>>?>(null, Sync.version, Prefs.hideAnti()) {
+        value = withContext(Dispatchers.IO) { Db.get(ctx).categories() }
     }
-    Column(Modifier.fillMaxSize()) {
-        // Search bar at the top, like F-Droid's categories page.
-        Surface(onClick = { Nav.go(Screen.Search) }, shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(12.dp))
-                Text("Search apps", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        SyncBanner()
-        val list = cats
-        when {
-            list == null -> {}
-            list.isEmpty() -> Empty("No categories yet. They appear once the app lists are downloaded.")
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-                items(list, key = { it.first }) { (name, count, apps) ->
-                    Row(Modifier.fillMaxWidth().clickable { Nav.go(Screen.Category(name)) }.padding(start = 16.dp, end = 4.dp, top = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { Nav.go(Screen.Category(name)) }) { Text("View all $count") }
+    val groups = remember(cats) {
+        val have = cats.orEmpty().toMap()
+        val named = GROUPS.flatMap { it.second }.toSet()
+        (GROUPS.map { (g, names) -> g to names.mapNotNull { n -> have[n]?.let { n to it } } } +
+            ("Other" to have.filterKeys { it !in named }.toList().sortedBy { it.first.lowercase() }))
+            .filter { it.second.isNotEmpty() }
+    }
+    PullToRefreshBox(isRefreshing = false, onRefresh = { Sync.start(ctx) }, modifier = Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+            item {
+                // Search bar at the top, like F-Droid's categories page.
+                Surface(onClick = { Nav.go(Screen.Search) }, shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(12.dp))
+                        Text("Search apps", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        items(apps, key = { it.pkg }) { a ->
-                            Column(Modifier.width(84.dp).clickable { Nav.go(Screen.AppPage(a.pkg)) }.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                AppIcon(a.url(a.icon), 60.dp)
-                                Spacer(Modifier.height(6.dp))
-                                Text(a.name, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                }
+                SyncBanner()
+            }
+            if (cats?.isEmpty() == true) item {
+                Empty(if (Sync.running) "Downloading the app lists. The first time takes a minute or two."
+                    else "No apps yet. Pull down to download the app lists from your repositories.")
+            }
+            items(groups, key = { it.first }) { (group, list) ->
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Text(group, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp))
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        list.forEach { (name, count) ->
+                            Surface(onClick = { Nav.go(Screen.Category(name)) }, shape = MaterialTheme.shapes.large,
+                                color = MaterialTheme.colorScheme.secondaryContainer) {
+                                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                    Text("  $count", style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f))
+                                }
                             }
                         }
                     }
@@ -208,6 +181,23 @@ fun CategoryScreen(name: String) {
     Scaffold(topBar = { BackBar(name) }) { pad ->
         val list = apps
         if (list != null) LazyColumn(Modifier.padding(pad).fillMaxSize()) { items(list, key = { it.pkg }) { AppRow(it) } }
+    }
+}
+
+/** All apps by one author (tap "by …" on an app's page). */
+@Composable
+fun AuthorScreen(name: String) {
+    val ctx = LocalContext.current
+    val apps by produceState<List<App>?>(null, name, Sync.version, Prefs.hideAnti()) { value = withContext(Dispatchers.IO) { Db.get(ctx).byAuthor(name) } }
+    Scaffold(topBar = { BackBar(name) }) { pad ->
+        val list = apps
+        if (list != null) LazyColumn(Modifier.padding(pad).fillMaxSize()) {
+            item {
+                Text(if (list.size == 1) "1 app" else "${list.size} apps", style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            }
+            items(list, key = { it.pkg }) { AppRow(it) }
+        }
     }
 }
 
@@ -383,7 +373,8 @@ private fun AppPage(app: App, versions: List<Version>, repos: List<Repo>, instal
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(app.name, style = MaterialTheme.typography.headlineSmall)
-                    if (app.author.isNotBlank()) Text("by ${app.author}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (app.author.isNotBlank()) Text("by ${app.author}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { Nav.go(Screen.Author(app.author)) }.padding(vertical = 2.dp))
                     Text(listOfNotNull(suggested?.let { "Version ${it.vn}" }, app.updated.takeIf { it > 0 }?.let { "updated ${ago(it)}" }).joinToString(", "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

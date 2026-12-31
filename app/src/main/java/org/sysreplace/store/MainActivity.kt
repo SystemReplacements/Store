@@ -14,8 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Category
-import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Update
@@ -55,12 +54,14 @@ sealed class Screen {
     data object Home : Screen()
     data class AppPage(val pkg: String, val repo: Long? = null) : Screen()
     data class Category(val name: String) : Screen()
+    data class Author(val name: String) : Screen()
     data object Search : Screen()
 }
 
 object Nav {
     val stack = mutableStateListOf<Screen>(Screen.Home)
-    var tab by mutableIntStateOf(0)
+    /** 0 Store, 1 Updates, 2 Settings. Opens on Updates. */
+    var tab by mutableIntStateOf(1)
     /** A repository from a link or QR code, waiting for the user to add it. */
     var addRepo by mutableStateOf<Pair<String, String>?>(null)
     val top get() = stack.last()
@@ -137,6 +138,7 @@ fun StoreApp() {
         Screen.Home -> Home()
         is Screen.AppPage -> AppScreen(s.pkg, s.repo)
         is Screen.Category -> CategoryScreen(s.name)
+        is Screen.Author -> AuthorScreen(s.name)
         Screen.Search -> SearchScreen()
     }
     Nav.addRepo?.let { (a, f) -> AddRepoDialog(a, f) { Nav.addRepo = null } }
@@ -147,40 +149,37 @@ fun StoreApp() {
 private fun Home() {
     val ctx = LocalContext.current
     val tab = Nav.tab
-    BackHandler(tab != 0) { Nav.tab = 0 }
+    BackHandler(tab != 1) { Nav.tab = 1 }
     val updates by produceState(0, Sync.version, Installed.version, Prefs.unstable()) {
         value = withContext(Dispatchers.IO) { findUpdates(ctx).size }
     }
     Scaffold(
         topBar = {
             when (tab) {
-                0 -> TopAppBar(title = { Text("Latest") }, actions = { SearchButton() })
-                1 -> TopAppBar(title = { Text("Categories") })
-                2 -> TopAppBar(title = { Text("Updates") })
+                0 -> TopAppBar(title = { Text("Store") })
+                1 -> TopAppBar(title = { Text("Updates") }, actions = { SearchButton() })
             }
         },
         bottomBar = {
             NavigationBar {
-                NavigationBarItem(tab == 0, { Nav.tab = 0 }, { Icon(Icons.Outlined.NewReleases, null) }, label = { Text("Latest") })
-                NavigationBarItem(tab == 1, { Nav.tab = 1 }, { Icon(Icons.Outlined.Category, null) }, label = { Text("Categories") })
-                NavigationBarItem(tab == 2, { Nav.tab = 2 }, {
+                NavigationBarItem(tab == 0, { Nav.tab = 0 }, { Icon(Icons.Outlined.Storefront, null) }, label = { Text("Store") })
+                NavigationBarItem(tab == 1, { Nav.tab = 1 }, {
                     BadgedBox(badge = { if (updates > 0) Badge { Text("$updates") } }) { Icon(Icons.Outlined.Update, null) }
                 }, label = { Text("Updates") })
-                NavigationBarItem(tab == 3, { Nav.tab = 3 }, { Icon(Icons.Outlined.Settings, null) }, label = { Text("Settings") })
+                NavigationBarItem(tab == 2, { Nav.tab = 2 }, { Icon(Icons.Outlined.Settings, null) }, label = { Text("Settings") })
             }
         },
     ) { pad ->
-        if (tab == 3) {
+        if (tab == 2) {
             // The settings screen brings its own top bar, so only the bottom bar's space is taken here.
             val bottom = PaddingValues(bottom = pad.calculateBottomPadding())
             Box(Modifier.padding(bottom).consumeWindowInsets(bottom)) {
-                SettingsScreen("Store", CHANGELOG, onBack = { Nav.tab = 0 },
+                SettingsScreen("Store", CHANGELOG, onBack = { Nav.tab = 1 },
                     dataSummary = "Deletes the repositories you added, your settings and the downloaded app lists") { StoreSettings() }
             }
         } else Column(Modifier.padding(pad).fillMaxSize()) {
             when (tab) {
-                0 -> LatestTab()
-                1 -> CategoriesTab()
+                0 -> CategoriesTab()
                 else -> UpdatesTab()
             }
         }
