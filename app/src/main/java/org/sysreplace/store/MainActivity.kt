@@ -1,5 +1,14 @@
 package org.sysreplace.store
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.os.Build
+import android.Manifest
 import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -43,6 +52,7 @@ class StoreApplication : Application() {
         super.onCreate()
         SRSettings.init(this)
         Installer.cleanUp(this)
+        UpdateJob.schedule(this)
         Thread { Images.trim(this) }.start()
     }
 }
@@ -229,6 +239,16 @@ private fun StoreSettings() {
         PrefChoice(Prefs.AUTO_REFRESH, "day", "Update the app lists", Prefs.REFRESH_CHOICES)
         PrefSwitch(Prefs.UNSTABLE, false, "Unstable updates", "Also offer versions newer than the one the developer suggests, such as betas")
         PrefSwitch(Prefs.HIDE_ANTI, false, "Hide apps with anti-features", "Ads, tracking, non-free network services and similar")
+        PrefSwitch(Prefs.NOTIFY, true, "Notify about System Replacements updates", "Checks every hour and tells you when one of its apps has a new version")
+        // Switched on: Android 13+ asks for notifications first. Either way the hourly check follows the switch.
+        val notifyOn = SRSettings.bool(Prefs.NOTIFY, true)
+        val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { UpdateJob.schedule(ctx) }
+        var wasOn by remember { mutableStateOf(notifyOn) }
+        LaunchedEffect(notifyOn) {
+            if (notifyOn && !wasOn && !UpdateJob.allowed(ctx) && Build.VERSION.SDK_INT >= 33) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+            wasOn = notifyOn
+            UpdateJob.schedule(ctx)
+        }
     }
     showRepo?.let { r -> RepoDialog(repos.firstOrNull { it.id == r.id } ?: r) { showRepo = null } }
     if (adding) AddRepoDialog("", "") { adding = false }

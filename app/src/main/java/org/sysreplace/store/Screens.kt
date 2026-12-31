@@ -1,5 +1,17 @@
 package org.sysreplace.store
 
+import org.sysreplace.common.SRSettings
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Card
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.text.Html
@@ -256,6 +268,7 @@ fun UpdatesTab() {
     PullToRefreshBox(isRefreshing = false, onRefresh = { Sync.start(ctx) }, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             SyncBanner()
+            NotifyCard()
             val list = updates
             when {
                 list == null -> {}
@@ -542,3 +555,30 @@ private fun VersionRow(app: App, v: Version, haveVc: Long?, installed: android.c
             TextButton(onClick = { Installer.install(ctx, app, v) }) { Text(if (haveVc == null) "Install" else "Update") }
     }
 }
+
+/** Asks once (Android 13+) for notifications, for the hourly System Replacements update check. */
+@Composable
+private fun NotifyCard() {
+    val ctx = LocalContext.current
+    var allowed by remember { mutableStateOf(UpdateJob.allowed(ctx)) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        allowed = ok
+        if (!ok) SRSettings.set(ASKED_NOTIFY, true)
+        UpdateJob.schedule(ctx)
+    }
+    if (allowed || !SRSettings.bool(Prefs.NOTIFY, true) || SRSettings.bool(ASKED_NOTIFY, false)) return
+    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 4.dp)) {
+            Text("Get notified about System Replacements updates?", style = MaterialTheme.typography.titleSmall)
+            Text("Store checks every hour and tells you when one of its apps has a new version. You can turn it off in Settings.",
+                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp, end = 8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { SRSettings.set(ASKED_NOTIFY, true) }) { Text("Not now") }
+                TextButton(onClick = { ask.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Allow") }
+            }
+        }
+    }
+}
+
+private const val ASKED_NOTIFY = "st_notify_asked"

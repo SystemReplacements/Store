@@ -49,6 +49,8 @@ object Prefs {
     val REFRESH_CHOICES = listOf("always" to "Every time Store opens", "day" to "Once a day", "never" to "Only when I pull down to refresh")
     fun unstable() = SRSettings.bool(UNSTABLE, false)
     fun hideAnti() = SRSettings.bool(HIDE_ANTI, false)
+    /** A notification when a System Replacements app has an update, checked every hour. */
+    const val NOTIFY = "st_notify"
 }
 
 /** Downloads the repositories' app lists. Runs outside any screen, so leaving one doesn't stop it. */
@@ -79,23 +81,32 @@ object Sync {
         if (running) return
         running = true
         val app = ctx.applicationContext
-        scope.launch {
-            try {
-                val db = Db.get(app)
-                db.repos().filter { it.enabled && (only == null || it.id == only) }.forEach { r ->
-                    status[r.id] = "Connecting"
-                    runCatching { syncRepo(app, db, r) }.onFailure { e ->
-                        db.syncFailed(r.id, (e.message ?: e.javaClass.simpleName).take(200))
-                    }
-                    status.remove(r.id)
-                    version++
+        scope.launch { run(app) { only == null || it.id == only } }
+    }
+
+    /** Refreshes these repositories on this thread (the hourly check); false if a refresh was already running. */
+    fun now(ctx: Context, which: (Repo) -> Boolean): Boolean {
+        synchronized(this) { if (running) return false; running = true }
+        run(ctx.applicationContext, which)
+        return true
+    }
+
+    private fun run(app: Context, which: (Repo) -> Boolean) {
+        try {
+            val db = Db.get(app)
+            db.repos().filter { it.enabled && which(it) }.forEach { r ->
+                status[r.id] = "Connecting"
+                runCatching { syncRepo(app, db, r) }.onFailure { e ->
+                    db.syncFailed(r.id, (e.message ?: e.javaClass.simpleName).take(200))
                 }
-                db.refreshShown()
-            } finally {
-                status.clear()
-                running = false
+                status.remove(r.id)
                 version++
             }
+            db.refreshShown()
+        } finally {
+            status.clear()
+            running = false
+            version++
         }
     }
 

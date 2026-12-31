@@ -12,6 +12,10 @@ IzzyOnDroid, microG and Guardian Project), to download their app lists, icons, s
 choose to install. Like any website, those servers see your IP address and what is downloaded; their own
 privacy policies apply. Store sends nothing else: no list of your apps, no identifiers.
 
+With update notifications on (the default once you allow notifications), Store downloads the System
+Replacements app list about once an hour in the background, and compares it with your installed apps on your
+phone. Turn it off in Settings > Updates.
+
 ## What the app uses
 
 - The list of installed apps, only on your phone, to show which ones have updates.
