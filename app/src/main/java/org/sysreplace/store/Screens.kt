@@ -257,12 +257,22 @@ fun findUpdates(ctx: Context): List<UpdateItem> {
     }.sortedBy { it.app.name.lowercase() }
 }
 
+/** System Replacements apps that aren't installed, with the version to install. The old App manager is left out. */
+fun missingSystemReplacements(ctx: Context): List<Pair<App, Version>> {
+    val db = Db.get(ctx)
+    return db.systemReplacements().filter { it.pkg != ctx.packageName && it.pkg != "org.sysreplace.appmanager" && Installed.info(ctx, it.pkg) == null }
+        .mapNotNull { a -> Installed.suggested(a, db.versions(a.pkg), null)?.let { a to it } }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UpdatesTab() {
     val ctx = LocalContext.current
     val updates by produceState<List<UpdateItem>?>(null, Sync.version, Installed.version, Prefs.unstable()) {
         value = withContext(Dispatchers.IO) { findUpdates(ctx) }
+    }
+    val missing by produceState(emptyList<Pair<App, Version>>(), Sync.version, Installed.version, Prefs.unstable()) {
+        value = withContext(Dispatchers.IO) { runCatching { missingSystemReplacements(ctx) }.getOrDefault(emptyList()) }
     }
     PullToRefreshBox(isRefreshing = false, onRefresh = { Sync.start(ctx) }, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -271,9 +281,13 @@ fun UpdatesTab() {
             val list = updates
             when {
                 list == null -> {}
-                list.isEmpty() -> Empty("All apps are up to date.")
+                list.isEmpty() && missing.isEmpty() -> Empty("All apps are up to date.")
                 else -> LazyColumn(Modifier.fillMaxSize()) {
-                    item {
+                    if (list.isEmpty()) item {
+                        Text("All apps are up to date.", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp),
+                            textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (list.isNotEmpty()) item {
                         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(if (list.size == 1) "1 update" else "${list.size} updates", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                             val pending = list.filter { it.app.pkg !in Installer.tasks }
@@ -287,6 +301,24 @@ fun UpdatesTab() {
                                 TaskButton(u.app, u.version, "Update")
                             }
                             TaskProgress(u.app.pkg)
+                        }
+                    }
+                    // System Replacements apps this phone doesn't have yet.
+                    if (missing.isNotEmpty()) {
+                        item {
+                            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp)) {
+                                Text("More System Replacements apps", style = MaterialTheme.typography.titleMedium)
+                                Text("Not on this phone yet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        items(missing, key = { "sr:" + it.first.pkg }) { (a, v) ->
+                            Column {
+                                AppRow(a) {
+                                    Spacer(Modifier.width(8.dp))
+                                    TaskButton(a, v, "Install")
+                                }
+                                TaskProgress(a.pkg)
+                            }
                         }
                     }
                 }

@@ -147,6 +147,9 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "store.db", n
     fun category(name: String, limit: Int = 2000) = apps("(a.categories = ? OR a.categories LIKE ? OR a.categories LIKE ? OR a.categories LIKE ?)",
         arrayOf(name, "$name$SEP%", "%$SEP$name", "%$SEP$name$SEP%"), "a.updated DESC", limit)
 
+    /** Every System Replacements app in the lists, by name. */
+    fun systemReplacements() = apps("a.pkg LIKE 'org.sysreplace.%'", emptyArray(), "a.name COLLATE NOCASE", 200)
+
     /** Every app by [name] (same author name, any letter case), newest first. */
     fun byAuthor(name: String, limit: Int = 2000) = apps("a.author = ? COLLATE NOCASE", arrayOf(name.trim()), "a.updated DESC", limit)
 

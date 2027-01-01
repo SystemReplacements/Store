@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Update
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -193,7 +194,12 @@ private fun Home() {
         topBar = {
             when (tab) {
                 0 -> TopAppBar(title = { Text("Store") })
-                1 -> TopAppBar(title = { Text("Updates") }, actions = { SearchButton() })
+                1 -> TopAppBar(title = { Text("Updates") }, actions = {
+                    // Checks the repositories for updates now (same as pulling the list down).
+                    if (Sync.running) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
+                    else IconButton(onClick = { Sync.start(ctx) }) { Icon(Icons.Outlined.Refresh, "Check for updates") }
+                    SearchButton()
+                })
             }
         },
         bottomBar = {
