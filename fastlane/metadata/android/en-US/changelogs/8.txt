@@ -1,0 +1,2 @@
+1.0.7 · 2 Jan 2027
+Icon: the bag and its handles are one piece again (no thin gap between them).
