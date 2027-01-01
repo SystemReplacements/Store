@@ -162,7 +162,7 @@ fun CategoriesTab() {
             }
             if (cats?.isEmpty() == true) item {
                 Empty(if (Sync.running) "Downloading the app lists. The first time takes a minute or two."
-                    else "No apps yet. Pull down to download the app lists from your repositories.")
+                    else "No apps yet.")
             }
             items(groups, key = { it.first }) { (group, list) ->
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -271,7 +271,7 @@ fun UpdatesTab() {
             val list = updates
             when {
                 list == null -> {}
-                list.isEmpty() -> Empty("All apps are up to date.\nPull down to check the repositories again.")
+                list.isEmpty() -> Empty("All apps are up to date.")
                 else -> LazyColumn(Modifier.fillMaxSize()) {
                     item {
                         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {

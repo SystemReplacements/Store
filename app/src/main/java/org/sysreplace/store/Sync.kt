@@ -46,7 +46,11 @@ object Prefs {
     const val UNSTABLE = "st_unstable"
     const val HIDE_ANTI = "st_hide_anti"
     const val AUTO_REFRESH = "st_refresh"
-    val REFRESH_CHOICES = listOf("always" to "Every time Store opens", "day" to "Once a day", "never" to "Only when I pull down to refresh")
+    const val REFRESH_DEFAULT = "open2h"
+    val REFRESH_CHOICES = listOf("open2h" to "Every time Store opens, and every 2 hours", "always" to "Every time Store opens",
+        "day" to "Once a day", "never" to "Only when I pull down to refresh")
+    /** How old the app lists may get while Store is open ("open2h"). */
+    const val TWO_HOURS = 2 * 3600_000L
     fun unstable() = SRSettings.bool(UNSTABLE, false)
     fun hideAnti() = SRSettings.bool(HIDE_ANTI, false)
     /** A notification when a System Replacements app has an update, checked every hour. */
@@ -69,12 +73,19 @@ object Sync {
     fun auto(ctx: Context) {
         val repos = Db.get(ctx).repos().filter { it.enabled }
         val never = repos.any { it.lastSync == 0L }
-        val due = when (SRSettings.string(Prefs.AUTO_REFRESH, "day")) {
-            "always" -> true
+        val due = when (SRSettings.string(Prefs.AUTO_REFRESH, Prefs.REFRESH_DEFAULT)) {
+            "always", "open2h" -> true
             "never" -> false
             else -> repos.any { System.currentTimeMillis() - it.lastSync > 20 * 3600_000L }
         }
         if (never || due) start(ctx)
+    }
+
+    /** With "every 2 hours": a refresh when Store comes back (or stays open) and the lists are 2 hours old. */
+    fun every2h(ctx: Context) {
+        if (SRSettings.string(Prefs.AUTO_REFRESH, Prefs.REFRESH_DEFAULT) != "open2h") return
+        val repos = Db.get(ctx).repos().filter { it.enabled }
+        if (repos.any { System.currentTimeMillis() - it.lastSync >= Prefs.TWO_HOURS }) start(ctx)
     }
 
     /** Asked for while a refresh was running (a repository just added, say): done right after it. */

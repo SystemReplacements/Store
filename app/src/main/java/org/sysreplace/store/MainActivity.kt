@@ -115,9 +115,25 @@ class MainActivity : SRActivity() {
         }
     }
 
+    // "Every 2 hours": checked on coming back to Store, then every 2 hours while it stays open.
+    private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() {
+            val app = applicationContext
+            Thread { Sync.every2h(app) }.start() // reads the database: not on the main thread
+            ticker.postDelayed(this, Prefs.TWO_HOURS)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         Installed.version++ // an app may have been removed in Android's settings meanwhile
+        ticker.postDelayed(tick, 5_000) // after the start-up refresh, if one ran
+    }
+
+    override fun onPause() {
+        ticker.removeCallbacks(tick)
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -250,7 +266,7 @@ private fun StoreSettings() {
         ActionSetting(if (Sync.running) "Updating…" else "Update repositories now", "Download the newest app lists", enabled = !Sync.running) { Sync.start(ctx) }
     }
     SettingsSection("Updates", "When to check, unstable versions") {
-        PrefChoice(Prefs.AUTO_REFRESH, "day", "Update the app lists", Prefs.REFRESH_CHOICES)
+        PrefChoice(Prefs.AUTO_REFRESH, Prefs.REFRESH_DEFAULT, "Update the app lists", Prefs.REFRESH_CHOICES)
         PrefSwitch(Prefs.UNSTABLE, false, "Unstable updates", "Also offer versions newer than the one the developer suggests, such as betas")
         PrefSwitch(Prefs.HIDE_ANTI, false, "Hide apps with anti-features", "Ads, tracking, non-free network services and similar")
         PrefSwitch(Prefs.NOTIFY, true, "Notify about System Replacements updates", "Checks every hour and tells you when one of its apps has a new version")
